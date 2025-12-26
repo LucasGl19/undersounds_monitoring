@@ -1,0 +1,77 @@
+version: "3.9"
+
+services:
+  usuarios:
+    build: ../undersounds_GPS2025_GA03_usuarios_y_autorizacion
+    container_name: usuarios
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+    networks:
+      - undersounds_net
+
+  contenidos:
+    build: ../undersounds_GPS2025_GA03_contenido
+    container_name: contenidos
+    ports:
+      - "8081:8081"
+    restart: unless-stopped
+    networks:
+      - undersounds_net
+
+  postgres_estadisticas:
+    image: postgres:15
+    container_name: postgres_estadisticas
+    environment:
+      POSTGRES_DB: estadisticasdb
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: 12345
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    restart: unless-stopped
+    networks:
+      - undersounds_net
+
+  estadisticas:
+    build: ../undersounds_GPS2025_GA03_estadisticas
+    container_name: estadisticas
+    depends_on:
+      - postgres_estadisticas
+      - contenidos
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres_estadisticas:5432/estadisticasdb
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: 12345
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+      SERVICE_CONTENIDO_URL: http://contenidos:8081/
+    ports:
+      - "8083:8083"
+    restart: unless-stopped
+    networks:
+      - undersounds_net
+
+  grafana-agent:
+    image: grafana/agent:latest
+    container_name: grafana-agent
+    volumes:
+      - ./agent-config.yaml:/etc/agent/agent.yaml
+    environment:
+      - GRAFANA_API_KEY=${GRAFANA_API_KEY}
+    command:
+      - --config.file=/etc/agent/agent.yaml
+    depends_on:
+      - usuarios
+      - contenidos
+      - estadisticas
+    restart: unless-stopped
+    networks:
+      - undersounds_net
+
+volumes:
+  postgres_data:
+
+networks:
+  undersounds_net:
+    driver: bridge
